@@ -62,8 +62,8 @@ pub struct PrefetchStats {
 	pub over_budget: u32,
 }
 
-/// Prefetched response bodies, keyed by the exact URL requested, holding at
-/// most `budget` bytes at once.
+/// Prefetched response bodies, keyed by the exact URL requested, whose
+/// allocations hold at most `budget` bytes at once.
 pub struct PrefetchCache {
 	bodies: BTreeMap<String, Vec<u8>>,
 	stats: PrefetchStats,
@@ -86,17 +86,17 @@ impl PrefetchCache {
 		PrefetchCache { bodies: BTreeMap::new(), stats: PrefetchStats::default(), held: 0, budget }
 	}
 
-	/// Keeps `body` for `url` if it fits the budget; a body that does not is
-	/// refused, and what is already kept stays.
+	/// Keeps `body` for `url` if its allocation fits the budget; a body that
+	/// does not is refused, and what is already kept stays.
 	fn keep(&mut self, url: String, body: Vec<u8>) -> bool {
-		let held = self.held.saturating_add(body.len());
+		let held = self.held.saturating_add(body.capacity());
 		if held > self.budget {
 			self.stats.over_budget += 1;
 			return false;
 		}
 		self.held = held;
 		if let Some(replaced) = self.bodies.insert(url, body) {
-			self.held = self.held.saturating_sub(replaced.len());
+			self.held = self.held.saturating_sub(replaced.capacity());
 		}
 		true
 	}
@@ -129,7 +129,7 @@ pub(crate) fn take_prefetched(url: &str) -> Option<Vec<u8>> {
 	active_cache::with(|cache| {
 		let body = cache.bodies.remove(url);
 		if let Some(body) = &body {
-			cache.held = cache.held.saturating_sub(body.len());
+			cache.held = cache.held.saturating_sub(body.capacity());
 		}
 		if body.is_some() {
 			cache.stats.served += 1;
@@ -313,7 +313,7 @@ mod tests {
 	#[test]
 	fn a_round_one_byte_over_the_budget_leaves_only_its_last_body_to_be_fetched_directly() {
 		let round = round();
-		let total: usize = round.iter().map(|(_, body)| body.len()).sum();
+		let total: usize = round.iter().map(|(_, body)| read_path_body(body.iter().copied()).unwrap().capacity()).sum();
 		let (cached, stats, taken) = run_round(total - 1);
 		let (last, last_body) = round.last().unwrap();
 		let expected: Vec<String> = round[..ROUND - 1].iter().map(|(u, _)| u.clone()).collect();
