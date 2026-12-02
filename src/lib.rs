@@ -1098,6 +1098,112 @@ mod result_hash_vectors {
         .is_none());
     }
 
+    const TYPE1_FIXTURE: &str = include_str!("test_data/result_hash_vectors_type1.json");
+
+    fn type1_exceptions() -> Vec<(&'static str, InspPathException)> {
+        use crate::proto::activity::RecordRule;
+        use crate::proto::inspection::{
+            BucketARsPositionMismatch, BucketActivityChainInvalid, NodeARsPositionMismatch,
+            NodeActivityChainInvalid,
+        };
+        let node = vec![0x33; 32];
+        let ids = vec![vec![0x01, 0x02], vec![0x03]];
+        let chain = vec![
+            RecordRule::RequestIdMismatch as i32,
+            RecordRule::ZeroSize as i32,
+        ];
+        let apply = vec![
+            RecordRule::NotAppliedIrrelevant as i32,
+            RecordRule::NotAppliedRepeatPiece as i32,
+        ];
+        vec![
+            (
+                "node activity chain invalid",
+                InspPathException {
+                    kind: Some(Kind::NodeActivityChainInvalid(NodeActivityChainInvalid {
+                        node_key: node.clone(),
+                        tca_id: 7,
+                        bad_records_ids: ids.clone(),
+                        rules: chain.clone(),
+                        unverified_usage: Some(usage()),
+                    })),
+                },
+            ),
+            (
+                "bucket activity chain invalid",
+                InspPathException {
+                    kind: Some(Kind::BucketActivityChainInvalid(
+                        BucketActivityChainInvalid {
+                            bucket_id: 9,
+                            node_key: node.clone(),
+                            tca_id: 7,
+                            bad_records_ids: ids.clone(),
+                            rules: chain,
+                            unverified_usage: Some(usage()),
+                        },
+                    )),
+                },
+            ),
+            (
+                "node ARs position mismatch",
+                InspPathException {
+                    kind: Some(Kind::NodeArsPositionMismatch(NodeARsPositionMismatch {
+                        node_key: node.clone(),
+                        tca_id: 7,
+                        bad_records_ids: ids.clone(),
+                        rules: apply.clone(),
+                        unverified_usage: Some(usage()),
+                    })),
+                },
+            ),
+            (
+                "bucket ARs position mismatch",
+                InspPathException {
+                    kind: Some(Kind::BucketArsPositionMismatch(BucketARsPositionMismatch {
+                        bucket_id: 9,
+                        node_key: node,
+                        tca_id: 7,
+                        bad_records_ids: ids,
+                        rules: apply,
+                        unverified_usage: Some(usage()),
+                    })),
+                },
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_activity_chain_kinds_encode_and_hash_as_ddc_dac_does() {
+        let vectors: Vec<serde_json::Value> = serde_json::from_str(TYPE1_FIXTURE).unwrap();
+        let exceptions = type1_exceptions();
+        assert_eq!(vectors.len(), exceptions.len());
+        let sources = vec![
+            NodeProvenance {
+                node_key: vec![0x33; 32],
+                response_signature: vec![0x44; 64],
+            },
+            NodeProvenance {
+                node_key: vec![0x55; 32],
+                response_signature: vec![],
+            },
+        ];
+        for (vector, (name, exception)) in vectors.iter().zip(exceptions) {
+            assert_eq!(vector["name"], name);
+            assert_eq!(
+                hex::encode(exception.encode_to_vec()),
+                vector["exception"],
+                "{name}: encoding"
+            );
+            let result =
+                InspectionPathResult::new(vec![0x11; 32], Some(exception), sources.clone());
+            assert_eq!(
+                hex::encode(&result.result_hash),
+                vector["result_hash"],
+                "{name}: result hash"
+            );
+        }
+    }
+
     #[test]
     fn result_hash_vectors_match_the_committed_fixture() {
         let rendered = render();
