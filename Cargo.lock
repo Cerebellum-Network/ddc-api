@@ -4033,7 +4033,7 @@ dependencies = [
 [[package]]
 name = "ddc-primitives"
 version = "7.3.4"
-source = "git+https://github.com/Cerebellum-Network/ddc-primitives.git?branch=cluster-key-rotation#95396d57cd8cc427344afba080edd468e041560d"
+source = "git+https://github.com/Cerebellum-Network/ddc-primitives.git?branch=dev#9088ac5b93f274ea0c52aa57c3573d272f8eb55a"
 dependencies = [
  "blake2 0.10.6",
  "hex",
