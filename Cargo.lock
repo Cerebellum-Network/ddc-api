@@ -4033,7 +4033,7 @@ dependencies = [
 [[package]]
 name = "ddc-primitives"
 version = "7.3.4"
-source = "git+https://github.com/Cerebellum-Network/ddc-primitives.git?branch=dev#9088ac5b93f274ea0c52aa57c3573d272f8eb55a"
+source = "git+https://github.com/Cerebellum-Network/ddc-primitives.git?branch=fix%2Fddc-primitives-runtime-feature#cd9d37a7e1fe6e436a309da2b81225fe6afdac08"
 dependencies = [
  "blake2 0.10.6",
  "hex",
