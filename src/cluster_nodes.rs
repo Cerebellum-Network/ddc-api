@@ -51,7 +51,8 @@ impl ClusterNodes {
 			.into_iter()
 			.filter_map(|key| match NM::get_node_params(&key) {
 				Ok(NodeParams::StorageParams(params)) => {
-					let status = CM::get_node_state(cluster_id, &key).ok().map(|state| state.status);
+					let status =
+						CM::get_node_state(cluster_id, &key).ok().map(|state| state.status);
 					Some(ClusterNode { key, params, status })
 				},
 				_ => None,
@@ -211,7 +212,11 @@ mod tests {
 			read_chain();
 			Ok(vec![key(COMPUTE), key(VALIDATED), key(NO_STATE), key(FAILED)])
 		}
-		fn add_node(_: &ClusterId, _: &NodePubKey, _: &ClusterNodeKind) -> Result<(), DispatchError> {
+		fn add_node(
+			_: &ClusterId,
+			_: &NodePubKey,
+			_: &ClusterNodeKind,
+		) -> Result<(), DispatchError> {
 			unimplemented!()
 		}
 		fn remove_node(_: &ClusterId, _: &NodePubKey) -> Result<(), DispatchError> {
@@ -249,10 +254,21 @@ mod tests {
 		fn get_node_provider_id(_: &NodePubKey) -> Result<AccountId, DispatchError> {
 			unimplemented!()
 		}
+		#[cfg(feature = "runtime-benchmarks")]
+		fn create_node(
+			_: NodePubKey,
+			_: AccountId,
+			_: NodeParams,
+		) -> polkadot_sdk::sp_runtime::DispatchResult {
+			unimplemented!()
+		}
 		fn get_node_params(node: &NodePubKey) -> Result<NodeParams, DispatchError> {
 			read_chain();
-			let mode =
-				if *node == key(COMPUTE) { StorageNodeMode::Compute } else { StorageNodeMode::Storage };
+			let mode = if *node == key(COMPUTE) {
+				StorageNodeMode::Compute
+			} else {
+				StorageNodeMode::Storage
+			};
 			Ok(NodeParams::StorageParams(StorageNodeParams {
 				mode,
 				host: node_key_host(node),
@@ -348,7 +364,10 @@ mod tests {
 		let (collectors, node, validated) = with_cluster_nodes(&mut other, || {
 			(
 				get_collectors_nodes::<AccountId, BlockNumber, Chain, Chain>(&cluster_id),
-				get_collector_node::<AccountId, BlockNumber, Chain, Chain>(&cluster_id, key(VALIDATED)),
+				get_collector_node::<AccountId, BlockNumber, Chain, Chain>(
+					&cluster_id,
+					key(VALIDATED),
+				),
 				validated_storage_nodes::<AccountId, BlockNumber, Chain, Chain>(&cluster_id),
 			)
 		});

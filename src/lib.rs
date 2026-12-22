@@ -11,6 +11,8 @@ pub mod shared_memory;
 pub mod verification;
 
 pub mod proto {
+	// prost nests the `Signature` message's types in a `signature` module.
+	#[allow(clippy::module_inception)]
 	pub mod signature {
 		include!(concat!(env!("OUT_DIR"), "/signature.rs"));
 	}
@@ -51,8 +53,7 @@ pub mod proto {
 
 			#[test]
 			fn lease_request_round_trip() {
-				let req =
-					LeaseRequest {
+				let req = LeaseRequest {
 					era_id: 42,
 					inspector_key: "0xabc123".into(),
 					ttl_seconds: 300,
@@ -337,7 +338,10 @@ pub mod proto {
 							)),
 						}),
 					}],
-					quorum_unreached_paths: vec![UnverifiedPath { path_hash: "0x04".into(), exception: None }],
+					quorum_unreached_paths: vec![UnverifiedPath {
+						path_hash: "0x04".into(),
+						exception: None,
+					}],
 					assignments_hash: vec![],
 					state_hash: vec![],
 					generated_at: 1700000000,
@@ -615,7 +619,8 @@ pub mod proto {
 		) -> Self {
 			use blake2::digest::{consts::U32, Digest};
 			use prost::Message;
-			let exception_bytes = exception.as_ref().map(|exc| exc.encode_to_vec()).unwrap_or_default();
+			let exception_bytes =
+				exception.as_ref().map(|exc| exc.encode_to_vec()).unwrap_or_default();
 			let mut data = RESULT_HASH_TAG.to_vec();
 			push_len_bytes(&mut data, &path_hash);
 			push_len_bytes(&mut data, &exception_bytes);
@@ -647,19 +652,20 @@ pub mod proto {
 		if result_hashes.len() != path_hashes.len() || exceptions.len() != path_hashes.len() {
 			return None;
 		}
-		let mut entries: polkadot_sdk::sp_std::vec::Vec<polkadot_sdk::sp_std::vec::Vec<u8>> = path_hashes
-			.iter()
-			.zip(result_hashes)
-			.zip(exceptions)
-			.map(|((path_hash, result_hash), exception)| {
-				let digest: [u8; 32] = blake2::Blake2b::<U32>::digest(exception).into();
-				let mut entry = polkadot_sdk::sp_std::vec::Vec::new();
-				push_len_bytes(&mut entry, path_hash);
-				entry.extend_from_slice(&digest);
-				push_len_bytes(&mut entry, result_hash);
-				entry
-			})
-			.collect();
+		let mut entries: polkadot_sdk::sp_std::vec::Vec<polkadot_sdk::sp_std::vec::Vec<u8>> =
+			path_hashes
+				.iter()
+				.zip(result_hashes)
+				.zip(exceptions)
+				.map(|((path_hash, result_hash), exception)| {
+					let digest: [u8; 32] = blake2::Blake2b::<U32>::digest(exception).into();
+					let mut entry = polkadot_sdk::sp_std::vec::Vec::new();
+					push_len_bytes(&mut entry, path_hash);
+					entry.extend_from_slice(&digest);
+					push_len_bytes(&mut entry, result_hash);
+					entry
+				})
+				.collect();
 		entries.sort();
 		let mut message = SUBMISSION_SIGNING_TAG.to_vec();
 		push_len_bytes(&mut message, cluster_id);
@@ -803,7 +809,10 @@ mod result_hash_vectors {
 
 	fn sources(count: u8) -> Vec<NodeProvenance> {
 		(0..count)
-			.map(|i| NodeProvenance { node_key: vec![i; 32], response_signature: vec![i ^ 0xff; 64] })
+			.map(|i| NodeProvenance {
+				node_key: vec![i; 32],
+				response_signature: vec![i ^ 0xff; 64],
+			})
 			.collect()
 	}
 
@@ -903,13 +912,15 @@ mod result_hash_vectors {
 			),
 			(
 				"bucket tca tree needs deep inspection",
-				exception(Kind::BucketTcaTreeNeedsDeepInspection(BucketTcaTreeNeedsDeepInspection {
-					bucket_id: 9,
-					node_key: node_key.clone(),
-					tca_id: 8,
-					stage: TcaInspectionStage::NoMatchingPair as i32,
-					unverified_usage: Some(usage()),
-				})),
+				exception(Kind::BucketTcaTreeNeedsDeepInspection(
+					BucketTcaTreeNeedsDeepInspection {
+						bucket_id: 9,
+						node_key: node_key.clone(),
+						tca_id: 8,
+						stage: TcaInspectionStage::NoMatchingPair as i32,
+						unverified_usage: Some(usage()),
+					},
+				)),
 				sources(1),
 			),
 			(
@@ -1001,7 +1012,8 @@ mod result_hash_vectors {
 				unverified_usage: Some(usage()),
 			})),
 		};
-		let source = NodeProvenance { node_key: vec![0x33; 32], response_signature: vec![0x44; 64] };
+		let source =
+			NodeProvenance { node_key: vec![0x33; 32], response_signature: vec![0x44; 64] };
 		let mut shifted = exception.encode_to_vec();
 		shifted.extend_from_slice(&source.node_key);
 		shifted.extend_from_slice(&source.response_signature);
@@ -1031,7 +1043,15 @@ mod result_hash_vectors {
 
 	#[test]
 	fn a_submission_signing_message_needs_one_exception_and_result_per_path() {
-		assert!(crate::proto::submission_signing_message(b"c", 1, b"k", &[vec![1]], &[vec![2]], &[]).is_none());
+		assert!(crate::proto::submission_signing_message(
+			b"c",
+			1,
+			b"k",
+			&[vec![1]],
+			&[vec![2]],
+			&[]
+		)
+		.is_none());
 	}
 
 	const TYPE1_FIXTURE: &str = include_str!("test_data/result_hash_vectors_type1.json");
@@ -1045,10 +1065,8 @@ mod result_hash_vectors {
 		let node = vec![0x33; 32];
 		let ids = vec![vec![0x01, 0x02], vec![0x03]];
 		let chain = vec![RecordRule::RequestIdMismatch as i32, RecordRule::ZeroSize as i32];
-		let apply = vec![
-			RecordRule::NotAppliedIrrelevant as i32,
-			RecordRule::NotAppliedRepeatPiece as i32,
-		];
+		let apply =
+			vec![RecordRule::NotAppliedIrrelevant as i32, RecordRule::NotAppliedRepeatPiece as i32];
 		vec![
 			(
 				"node activity chain invalid",
@@ -1114,9 +1132,18 @@ mod result_hash_vectors {
 		];
 		for (vector, (name, exception)) in vectors.iter().zip(exceptions) {
 			assert_eq!(vector["name"], name);
-			assert_eq!(hex::encode(exception.encode_to_vec()), vector["exception"], "{name}: encoding");
-			let result = InspectionPathResult::new(vec![0x11; 32], Some(exception), sources.clone());
-			assert_eq!(hex::encode(&result.result_hash), vector["result_hash"], "{name}: result hash");
+			assert_eq!(
+				hex::encode(exception.encode_to_vec()),
+				vector["exception"],
+				"{name}: encoding"
+			);
+			let result =
+				InspectionPathResult::new(vec![0x11; 32], Some(exception), sources.clone());
+			assert_eq!(
+				hex::encode(&result.result_hash),
+				vector["result_hash"],
+				"{name}: result hash"
+			);
 		}
 	}
 

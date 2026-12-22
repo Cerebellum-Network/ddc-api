@@ -242,14 +242,17 @@ pub fn get_g_collector_node<
 	cluster_id: &ClusterId,
 	discovery_timeout: Duration,
 ) -> Result<(NodePubKey, StorageNodeParams), ApiError> {
-	let g_collectors = get_g_collectors_nodes::<AccountId, BlockNumber, CM, NM>(
-		cluster_id,
-		discovery_timeout,
-	)
-		.map_err(|e| {
-			log!(error, "❌ Failed to fetch G-Collectors for cluster {:?}: {:?}", cluster_id, e);
-			ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
-		})?;
+	let g_collectors =
+		get_g_collectors_nodes::<AccountId, BlockNumber, CM, NM>(cluster_id, discovery_timeout)
+			.map_err(|e| {
+				log!(
+					error,
+					"❌ Failed to fetch G-Collectors for cluster {:?}: {:?}",
+					cluster_id,
+					e
+				);
+				ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
+			})?;
 	let Some(g_collector) = g_collectors.first() else {
 		log!(error, "❌ No Grouping Collector found in cluster {:?}", cluster_id);
 		return Err(ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id });
@@ -531,11 +534,7 @@ pub fn fetch_bucket_aggregate<
 
 	let sig = api_response.signed_by.map(|signed_by| signed_by.signature).unwrap_or_default();
 
-	let aggregate = api_response
-		.response
-		.buckets
-		.into_iter()
-		.find(|a| a.bucket_id == bucket_id as u64);
+	let aggregate = api_response.response.buckets.into_iter().find(|a| a.bucket_id == bucket_id);
 
 	Ok((aggregate, sig))
 }
@@ -748,6 +747,8 @@ pub fn fetch_traversed_node_aggregate<
 /// - `record_id_gte` / `record_id_lte`: inclusive recordId range bounds
 /// - `cursor`: optional resume token from a previous page's next_cursor
 /// - `limit`: optional cap; the Data Node enforces its own max
+// Every argument is a separate request parameter of the endpoint.
+#[allow(clippy::too_many_arguments)]
 pub fn fetch_records_range<
 	AccountId,
 	BlockNumber,
@@ -891,7 +892,13 @@ fn resolve_base_url<
 	let (node_key, node_params) =
 		get_collector_node::<AccountId, BlockNumber, CM, NM>(cluster_id, node_key)?;
 	let host = str::from_utf8(&node_params.host).map_err(|e| {
-		log!(error, "❌ Failed to parse host for node {:?} in cluster {:?}: {:?}", node_key, cluster_id, e);
+		log!(
+			error,
+			"❌ Failed to parse host for node {:?} in cluster {:?}: {:?}",
+			node_key,
+			cluster_id,
+			e
+		);
 		ApiError::NodeHostParseError {
 			cluster_id: *cluster_id,
 			node_key: node_key.clone(),
@@ -920,7 +927,8 @@ pub fn records_range_request<
 	limit: Option<u32>,
 	indexes: Option<&[u64]>,
 ) -> Result<PrefetchRequest, ApiError> {
-	let (node_key, base_url) = resolve_base_url::<AccountId, BlockNumber, CM, NM>(cluster_id, node_key)?;
+	let (node_key, base_url) =
+		resolve_base_url::<AccountId, BlockNumber, CM, NM>(cluster_id, node_key)?;
 	let url = crate::client::records_range_url(
 		&base_url,
 		tca_id,
@@ -999,7 +1007,8 @@ pub fn prefetched_records_next_cursor(cache: &PrefetchCache, url: &str) -> Optio
 	let body = cache.body(url)?;
 	let signed = <proto::signature::SignedResponse as prost::Message>::decode(body).ok()?;
 	let page =
-		<proto::activity::GetRecordsResponse as prost::Message>::decode(signed.payload.as_slice()).ok()?;
+		<proto::activity::GetRecordsResponse as prost::Message>::decode(signed.payload.as_slice())
+			.ok()?;
 	match page.next_cursor {
 		Some(cursor) if !cursor.is_empty() && !page.records.is_empty() => Some(cursor),
 		_ => None,
@@ -1029,7 +1038,10 @@ pub fn fetch_traversed_era_historical_document<
 		BlockNumber,
 		CM,
 		NM,
-	>(cluster_id, Duration::from_millis(RESPONSE_TIMEOUT))
+	>(
+		cluster_id,
+		Duration::from_millis(RESPONSE_TIMEOUT),
+	)
 	.map_err(|e| {
 		log!(error, "❌ Failed to fetch G-Collector node for cluster {:?}: {:?}", cluster_id, e);
 		ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
@@ -1239,7 +1251,11 @@ pub fn get_phd_root<
 	collector: NodePubKey,
 ) -> Result<ApiResponse<proto::activity_tree::PhdTreeTraversedNode>, ApiError> {
 	let api_response = fetch_traversed_partial_historical_document::<AccountId, BlockNumber, CM, NM>(
-		cluster_id, era, collector, PHD_ROOT_NODE_ID, PHD_ROOT_LEVELS,
+		cluster_id,
+		era,
+		collector,
+		PHD_ROOT_NODE_ID,
+		PHD_ROOT_LEVELS,
 	)?;
 
 	let first_node = api_response.response.nodes.into_iter().next().ok_or(
@@ -1455,7 +1471,10 @@ pub fn fetch_processed_eras_for_cluster<
 		BlockNumber,
 		CM,
 		NM,
-	>(cluster_id, Duration::from_millis(RESPONSE_TIMEOUT))
+	>(
+		cluster_id,
+		Duration::from_millis(RESPONSE_TIMEOUT),
+	)
 	.map_err(|e| {
 		log!(error, "❌ Failed to fetch G-Collector node for cluster {:?}: {:?}", cluster_id, e);
 		ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
@@ -1596,8 +1615,8 @@ pub fn next_era_to_inspect(client: &DdcClient) -> Result<Option<EhdEra>, http::E
 	};
 
 	let anchors = list(None, ANCHOR_PROBE_LIMIT, &INSPECTED_ERA_STATUSES, true)?;
-	let filtered = anchors.iter().all(|era| has_status(era, &INSPECTED_ERA_STATUSES)) &&
-		anchors.windows(2).all(|pair| pair[0].id > pair[1].id);
+	let filtered = anchors.iter().all(|era| has_status(era, &INSPECTED_ERA_STATUSES))
+		&& anchors.windows(2).all(|pair| pair[0].id > pair[1].id);
 	if !filtered {
 		log!(error, "❌ Era listing ignored the status filter or order; the node predates them");
 		return Err(http::Error::Unknown);
@@ -1634,10 +1653,15 @@ pub fn fetch_era_to_inspect_for_cluster<
 ) -> Result<Option<EhdEra>, ApiError> {
 	let (g_collector_key, params) =
 		get_g_collector_node::<AccountId, BlockNumber, CM, NM>(cluster_id, discovery_timeout)
-		.map_err(|e| {
-			log!(error, "❌ Failed to fetch G-Collector node for cluster {:?}: {:?}", cluster_id, e);
-			ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
-		})?;
+			.map_err(|e| {
+				log!(
+					error,
+					"❌ Failed to fetch G-Collector node for cluster {:?}: {:?}",
+					cluster_id,
+					e
+				);
+				ApiError::FailedToFetchGCollectors { cluster_id: *cluster_id }
+			})?;
 	let host = str::from_utf8(&params.host).map_err(|e| {
 		log!(error, "❌ Failed to parse era-list node host for cluster {:?}: {:?}", cluster_id, e);
 		ApiError::FailedToFetchProcessedEras { cluster_id: *cluster_id }
@@ -1714,7 +1738,7 @@ pub fn fetch_tcas_all(
 	let mut cursor: Option<Vec<u8>> = None;
 	loop {
 		let page = fetch_tcas_page(node_key, node_params, cursor.as_deref(), page_limit)?;
-		out.extend(page.records.into_iter());
+		out.extend(page.records);
 		match page.next_cursor {
 			Some(c) if !c.is_empty() => cursor = Some(c),
 			_ => return Ok(out),
@@ -1754,7 +1778,7 @@ pub fn fetch_eras_all(
 	let mut cursor: Option<Vec<u8>> = None;
 	loop {
 		let page = fetch_eras_page(node_key, node_params, cursor.as_deref(), page_limit)?;
-		out.extend(page.records.into_iter());
+		out.extend(page.records);
 		match page.next_cursor {
 			Some(c) if !c.is_empty() => cursor = Some(c),
 			_ => return Ok(out),
@@ -1784,16 +1808,23 @@ fn with_shared_memory<
 	operation: &str,
 	mut call: impl FnMut(&DdcClient) -> Result<R, http::Error>,
 ) -> Result<R, ApiError> {
-	let nodes = crate::shared_memory::discovered_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(
-		cluster_id, signer,
-	)?;
+	let nodes =
+		crate::shared_memory::discovered_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(
+			cluster_id, signer,
+		)?;
 	if let Ok(result) = try_shared_memory_replicas(cluster_id, operation, &nodes, &mut call) {
 		return Ok(result);
 	}
 
-	log!(warn, "No cached shared-memory replica of cluster {:?} answered; discovering again", cluster_id);
+	log!(
+		warn,
+		"No cached shared-memory replica of cluster {:?} answered; discovering again",
+		cluster_id
+	);
 	let nodes =
-		crate::shared_memory::rediscover_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(cluster_id, signer)?;
+		crate::shared_memory::rediscover_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(
+			cluster_id, signer,
+		)?;
 	try_shared_memory_replicas(cluster_id, operation, &nodes, &mut call)
 }
 
@@ -1842,8 +1873,10 @@ fn try_shared_memory_replicas<R>(
 					cluster_id,
 					e
 				);
-				last_error =
-					ApiError::HttpClientError { cluster_id: *cluster_id, host: node.params.host.clone() };
+				last_error = ApiError::HttpClientError {
+					cluster_id: *cluster_id,
+					host: node.params.host.clone(),
+				};
 			},
 		}
 	}
@@ -1860,9 +1893,12 @@ pub fn post_itm_lease<
 	signer: &ReadSigner,
 	request: &proto::inspection::LeaseRequest,
 ) -> Result<proto::inspection::LeaseResult, ApiError> {
-	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(cluster_id, signer, "post ITM lease", |client| {
-		client.post_itm_lease(request)
-	})
+	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(
+		cluster_id,
+		signer,
+		"post ITM lease",
+		|client| client.post_itm_lease(request),
+	)
 }
 
 pub fn submit_assignments_table<
@@ -1921,9 +1957,12 @@ pub fn post_era_nudge<
 	signer: &ReadSigner,
 	request: &proto::inspection::PostEraNudgeRequest,
 ) -> Result<proto::inspection::PostEraNudgeResponse, ApiError> {
-	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(cluster_id, signer, "post era nudge", |client| {
-		client.post_era_nudge(request)
-	})
+	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(
+		cluster_id,
+		signer,
+		"post era nudge",
+		|client| client.post_era_nudge(request),
+	)
 }
 
 pub fn post_seed_contribution<
@@ -1982,22 +2021,28 @@ pub fn submit_inspection_result_read_back<
 	signer: &ReadSigner,
 	request: &proto::inspection::PostInspectionResultRequest,
 ) -> Result<proto::inspection::PostInspectionResultResponse, ApiError> {
-	let nodes = crate::shared_memory::discovered_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(
-		cluster_id, signer,
-	)?;
+	let nodes =
+		crate::shared_memory::discovered_shared_memory_nodes::<AccountId, BlockNumber, CM, NM>(
+			cluster_id, signer,
+		)?;
 	let mut submit = |client: &DdcClient| client.submit_inspection_result(request);
 
 	let mut submitted = None;
 	for (index, node) in nodes.iter().enumerate() {
-		if let Ok(response) =
-			try_shared_memory_replicas(cluster_id, "submit inspection result", core::slice::from_ref(node), &mut submit)
-		{
+		if let Ok(response) = try_shared_memory_replicas(
+			cluster_id,
+			"submit inspection result",
+			core::slice::from_ref(node),
+			&mut submit,
+		) {
 			submitted = Some((index, response));
 			break;
 		}
 	}
 	let Some((submitter_index, response)) = submitted else {
-		return submit_inspection_result::<AccountId, BlockNumber, CM, NM>(cluster_id, signer, request);
+		return submit_inspection_result::<AccountId, BlockNumber, CM, NM>(
+			cluster_id, signer, request,
+		);
 	};
 	let submitter = &nodes[submitter_index];
 
@@ -2023,8 +2068,11 @@ pub fn submit_inspection_result_read_back<
 
 		match client.read_back_inspection_state(request.era_id, signer) {
 			Ok(state) => {
-				let missing =
-					crate::shared_memory::uncommitted_paths(&state, &request.inspector_key, &expected);
+				let missing = crate::shared_memory::uncommitted_paths(
+					&state,
+					&request.inspector_key,
+					&expected,
+				);
 				if missing.is_empty() {
 					return Ok(response);
 				}
@@ -2118,9 +2166,12 @@ pub fn get_inspection_receipt<
 	signer: &ReadSigner,
 	era: EhdEra,
 ) -> Result<(proto::inspection::InspectionReceipt, Vec<u8>), ApiError> {
-	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(cluster_id, signer, "get inspection receipt", |client| {
-		client.get_inspection_receipt(era, signer)
-	})
+	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(
+		cluster_id,
+		signer,
+		"get inspection receipt",
+		|client| client.get_inspection_receipt(era, signer),
+	)
 	.map_err(|e| match e {
 		ApiError::HttpClientError { .. } => {
 			ApiError::FailedToFetchInspSummary { cluster_id: *cluster_id, era }
@@ -2143,9 +2194,12 @@ pub fn get_quorum_info<
 	signer: &ReadSigner,
 	era: EhdEra,
 ) -> Result<proto::inspection::InspSyncQuorumInfo, ApiError> {
-	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(cluster_id, signer, "get quorum info", |client| {
-		client.get_quorum_info(era, signer)
-	})
+	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(
+		cluster_id,
+		signer,
+		"get quorum info",
+		|client| client.get_quorum_info(era, signer),
+	)
 }
 
 #[cfg(test)]
@@ -2154,6 +2208,7 @@ mod tests {
 		traits::ClusterQuery, ClusterNodeKind, ClusterNodeState, ClusterNodeStatus,
 		ClusterNodesStats, ClusterStatus, StorageNodePubKey,
 	};
+	use polkadot_sdk::sp_core::crypto::KeyTypeId;
 	use polkadot_sdk::sp_core::{
 		ed25519,
 		offchain::{
@@ -2163,7 +2218,6 @@ mod tests {
 		},
 		Pair,
 	};
-	use polkadot_sdk::sp_core::crypto::KeyTypeId;
 	use polkadot_sdk::sp_io::TestExternalities;
 	use polkadot_sdk::sp_keystore::{testing::MemoryKeystore, KeystoreExt};
 	use polkadot_sdk::sp_runtime::DispatchError;
@@ -2175,9 +2229,9 @@ mod tests {
 		activity::GroupingCollectorsResponse,
 		activity_tree::{Ehd, Phd, SealedEhd, SealedPhd},
 		inspection::{
+			AssignmentTable, GetAssignmentTableResponse, GetAssignmentTableStatus,
 			InspSyncQuorumInfo, InspSyncQuorumMember, InspectionPathResult, InspectionPathStatus,
-			AssignmentTable, GetAssignmentTableResponse, GetAssignmentTableStatus, InspectionReceipt,
-			InspectionState, PostInspectionResultRequest,
+			InspectionReceipt, InspectionState, PostInspectionResultRequest,
 			PostInspectionResultResponse,
 		},
 		signature::{signature::Algorithm, Signature, SignedResponse},
@@ -2288,9 +2342,10 @@ mod tests {
 			quorum_members: vec![member(key_a()), member(key_b())],
 			..Default::default()
 		};
-		let mut requests = Vec::new();
-		requests.push(get(HOST_A, "/itm/v1/quorum/0", signed_by(SEED_B, &members)));
-		requests.push(get(HOST_A, "/itm/v1/quorum/7", signed_by(SEED_B, &members)));
+		let requests = vec![
+			get(HOST_A, "/itm/v1/quorum/0", signed_by(SEED_B, &members)),
+			get(HOST_A, "/itm/v1/quorum/7", signed_by(SEED_B, &members)),
+		];
 		run_with(requests, || {
 			let quorum = get_quorum_info::<AccountId, BlockNumber, MockCluster, MockNodes>(
 				&ClusterId::zero(),
@@ -2443,6 +2498,14 @@ mod tests {
 		fn get_node_provider_id(_: &NodePubKey) -> Result<AccountId, DispatchError> {
 			unimplemented!()
 		}
+		#[cfg(feature = "runtime-benchmarks")]
+		fn create_node(
+			_: NodePubKey,
+			_: AccountId,
+			_: NodeParams,
+		) -> polkadot_sdk::sp_runtime::DispatchResult {
+			unimplemented!()
+		}
 		fn get_node_params(key: &NodePubKey) -> Result<NodeParams, DispatchError> {
 			let host = if *key == node_key(key_a()) { HOST_A } else { HOST_B };
 			Ok(NodeParams::StorageParams(StorageNodeParams {
@@ -2542,7 +2605,12 @@ mod tests {
 	// The keystore holds no key for it, so its reads go unsigned, as a node in
 	// counting mode serves them.
 	fn signer() -> ReadSigner {
-		ReadSigner { cluster_id: ClusterId::zero(), key_type: READ_KEY_TYPE, key: [0x77; 32], block: 0 }
+		ReadSigner {
+			cluster_id: ClusterId::zero(),
+			key_type: READ_KEY_TYPE,
+			key: [0x77; 32],
+			block: 0,
+		}
 	}
 
 	fn run_with(requests: Vec<PendingRequest>, test: impl FnOnce()) {
@@ -2558,8 +2626,8 @@ mod tests {
 	}
 
 	#[test]
-	fn a_receipt_comes_back_with_the_bytes_the_node_sent_including_fields_this_build_does_not_know(
-	) {
+	fn a_receipt_comes_back_with_the_bytes_the_node_sent_including_fields_this_build_does_not_know()
+	{
 		let receipt = InspectionReceipt {
 			cluster_id: ClusterId::zero().as_bytes().to_vec(),
 			era_id: TEST_ERA,
@@ -2572,13 +2640,13 @@ mod tests {
 		requests.push(get(HOST_A, "/itm/v1/receipt/7", signed_payload_by(SEED_A, sent.clone())));
 
 		run_with(requests, || {
-			let (decoded, bytes) =
-				get_inspection_receipt::<AccountId, BlockNumber, MockCluster, MockNodes>(
-					&ClusterId::zero(),
-					&signer(),
-					TEST_ERA,
-				)
-				.unwrap();
+			let (decoded, bytes) = get_inspection_receipt::<
+				AccountId,
+				BlockNumber,
+				MockCluster,
+				MockNodes,
+			>(&ClusterId::zero(), &signer(), TEST_ERA)
+			.unwrap();
 			assert_eq!(decoded, receipt);
 			assert_eq!(bytes, sent);
 			assert_ne!(decoded.encode_to_vec(), sent);
@@ -2608,17 +2676,16 @@ mod tests {
 	fn a_receipt_naming_another_cluster_or_era_is_refused() {
 		let asked = ClusterId::zero().as_bytes().to_vec();
 		assert_eq!(fetch_receipt_naming(asked.clone(), TEST_ERA), Ok(()));
-		let refused = Err(ApiError::AnotherEraOrCluster {
-			cluster_id: ClusterId::zero(),
-			era: TEST_ERA,
-		});
+		let refused =
+			Err(ApiError::AnotherEraOrCluster { cluster_id: ClusterId::zero(), era: TEST_ERA });
 		assert_eq!(fetch_receipt_naming(vec![1; 20], TEST_ERA), refused);
 		assert_eq!(fetch_receipt_naming(asked, TEST_ERA + 1), refused);
 	}
 
 	#[test]
 	fn a_state_naming_another_cluster_is_refused() {
-		let state = InspectionState { cluster_id: vec![1; 20], era_id: TEST_ERA, ..Default::default() };
+		let state =
+			InspectionState { cluster_id: vec![1; 20], era_id: TEST_ERA, ..Default::default() };
 		let mut requests = Vec::new();
 		expect_discovery(&mut requests);
 		requests.push(get(HOST_A, "/itm/v1/state/7", signed_by(SEED_A, &state)));
@@ -2629,10 +2696,7 @@ mod tests {
 					&signer(),
 					TEST_ERA,
 				),
-				Err(ApiError::AnotherEraOrCluster {
-					cluster_id: ClusterId::zero(),
-					era: TEST_ERA,
-				})
+				Err(ApiError::AnotherEraOrCluster { cluster_id: ClusterId::zero(), era: TEST_ERA })
 			);
 		});
 	}
@@ -2683,9 +2747,8 @@ mod tests {
 				value: vec![0x5a; 64],
 			}),
 		};
-		let grouping = GroupingCollectorsResponse {
-			keys: vec![format!("0x{}", hex::encode(key_b()))],
-		};
+		let grouping =
+			GroupingCollectorsResponse { keys: vec![format!("0x{}", hex::encode(key_b()))] };
 		let mut envelope = sealed.encode_to_vec();
 		envelope.extend_from_slice(&UNKNOWN_DOCUMENT_FIELD);
 		let requests = vec![
@@ -2888,11 +2951,8 @@ mod tests {
 	#[test]
 	fn a_node_that_ignores_the_era_filter_is_an_error_not_an_era() {
 		use proto::era::EraStatus::*;
-		let requests = vec![get(
-			HOST_A,
-			ANCHOR_QUERY,
-			eras(vec![era(1, EraInspected), era(2, EraInspected)]),
-		)];
+		let requests =
+			vec![get(HOST_A, ANCHOR_QUERY, eras(vec![era(1, EraInspected), era(2, EraInspected)]))];
 		run_with(requests, || {
 			assert!(next_era_to_inspect(&client_for_host_a()).is_err());
 		});
@@ -2908,9 +2968,7 @@ mod tests {
 		fn is_validator(&self) -> bool {
 			self.inner.is_validator()
 		}
-		fn network_state(
-			&self,
-		) -> Result<polkadot_sdk::sp_core::offchain::OpaqueNetworkState, ()> {
+		fn network_state(&self) -> Result<polkadot_sdk::sp_core::offchain::OpaqueNetworkState, ()> {
 			self.inner.network_state()
 		}
 		fn timestamp(&mut self) -> Timestamp {
@@ -3022,7 +3080,8 @@ mod tests {
 	}
 
 	#[test]
-	fn a_discovery_timeout_bounds_only_the_grouping_collectors_request_of_an_inspected_eras_fetch() {
+	fn a_discovery_timeout_bounds_only_the_grouping_collectors_request_of_an_inspected_eras_fetch()
+	{
 		let requests = vec![
 			g_collector_is_node_b(),
 			inspected_eras_from_node_b("/activity/v1/inspected-eras"),
@@ -3310,7 +3369,10 @@ mod tests {
 			PrefetchRequest { url: url.into(), node_key: node_key(key) }
 		}
 
-		fn fetch_records(key: [u8; 32], cursor: Option<&[u8]>) -> Result<GetRecordsResponse, ApiError> {
+		fn fetch_records(
+			key: [u8; 32],
+			cursor: Option<&[u8]>,
+		) -> Result<GetRecordsResponse, ApiError> {
 			fetch_records_range::<AccountId, BlockNumber, MockCluster, MockNodes>(
 				&ClusterId::zero(),
 				TCA,
@@ -3380,7 +3442,14 @@ mod tests {
 				}
 				assert_eq!(
 					cache.stats(),
-					PrefetchStats { requested: 6, fetched: 2, failed: 4, served: 0, missed: 0, over_budget: 0 }
+					PrefetchStats {
+						requested: 6,
+						fetched: 2,
+						failed: 4,
+						served: 0,
+						missed: 0,
+						over_budget: 0
+					}
 				);
 			});
 		}
@@ -3456,13 +3525,14 @@ mod tests {
 					2,
 				)
 				.unwrap();
-			let bucket_traversal = traversed_bucket_sub_aggregate_request::<
-				AccountId,
-				BlockNumber,
-				MockCluster,
-				MockNodes,
-			>(&ClusterId::zero(), TCA, node_key(key_b()), BUCKET, node_key(key_a()), 1, 2)
-			.unwrap();
+			let bucket_traversal =
+				traversed_bucket_sub_aggregate_request::<
+					AccountId,
+					BlockNumber,
+					MockCluster,
+					MockNodes,
+				>(&ClusterId::zero(), TCA, node_key(key_b()), BUCKET, node_key(key_a()), 1, 2)
+				.unwrap();
 			let traversal = proto::activity::ActivityTreeTraversalResponse::default();
 			let requests = vec![
 				expected_get(&records.url, signed_by(SEED_A, &records_page(&[1], None))),
@@ -3483,7 +3553,9 @@ mod tests {
 						BlockNumber,
 						MockCluster,
 						MockNodes,
-					>(&ClusterId::zero(), TCA, node_key(key_b()), node_key(key_a()), 1, 2)
+					>(
+						&ClusterId::zero(), TCA, node_key(key_b()), node_key(key_a()), 1, 2
+					)
 					.is_ok());
 					assert!(fetch_traversed_bucket_sub_aggregate::<
 						AccountId,
@@ -3491,7 +3563,13 @@ mod tests {
 						MockCluster,
 						MockNodes,
 					>(
-						&ClusterId::zero(), TCA, node_key(key_b()), BUCKET, node_key(key_a()), 1, 2
+						&ClusterId::zero(),
+						TCA,
+						node_key(key_b()),
+						BUCKET,
+						node_key(key_a()),
+						1,
+						2
 					)
 					.is_ok());
 				});
@@ -3514,7 +3592,11 @@ mod tests {
 				let mut cache = PrefetchCache::new();
 				prefetch_round(
 					&mut cache,
-					vec![planned(&with_next, key_a()), planned(&last, key_a()), planned(&empty, key_a())],
+					vec![
+						planned(&with_next, key_a()),
+						planned(&last, key_a()),
+						planned(&empty, key_a()),
+					],
 					timeout(),
 				);
 				assert_eq!(prefetched_records_next_cursor(&cache, &with_next), Some(vec![9]));
@@ -3526,8 +3608,9 @@ mod tests {
 		#[test]
 		fn a_round_keeps_at_most_max_in_flight_requests_waiting_together() {
 			let count = MAX_IN_FLIGHT + 1;
-			let urls: Vec<String> =
-				(0..count).map(|i| records_url(HOST_A, key_a(), Some(&(i as u32).to_be_bytes()))).collect();
+			let urls: Vec<String> = (0..count)
+				.map(|i| records_url(HOST_A, key_a(), Some(&(i as u32).to_be_bytes())))
+				.collect();
 			let requests = urls
 				.iter()
 				.map(|url| expected_get(url, signed_by(SEED_A, &records_page(&[1], None))))

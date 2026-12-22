@@ -80,7 +80,7 @@ pub fn discovered_shared_memory_nodes<
 				guard.forget();
 			}
 			nodes
-		}
+		},
 		Err(_) => match cached_shared_memory_nodes(cluster_id) {
 			Some(nodes) => Ok(nodes),
 			None => discover_and_cache::<AccountId, BlockNumber, CM, NM>(cluster_id, signer),
@@ -169,7 +169,7 @@ pub fn discover<P: FnMut(&NodePubKey, &StorageNodeParams) -> SharedMemoryProbe>(
 				);
 				seen.push(SharedMemoryAnswerKind::Rejected);
 				attempts += 1;
-			}
+			},
 			SharedMemoryProbe::Refused(kind) => {
 				log!(
 					debug,
@@ -182,7 +182,7 @@ pub fn discover<P: FnMut(&NodePubKey, &StorageNodeParams) -> SharedMemoryProbe>(
 					attempts += 1;
 				}
 				seen.push(kind);
-			}
+			},
 		}
 	}
 
@@ -210,16 +210,17 @@ pub fn accept_members(
 	info: &proto::inspection::InspSyncQuorumInfo,
 	registry: &[(NodePubKey, StorageNodeParams)],
 ) -> Vec<SharedMemoryNode> {
-	let mut members: Vec<SharedMemoryNode> =
-		info.quorum_members
-			.iter()
-			.filter_map(|member| decode_member_key(&member.node_key))
-			.filter_map(|key| {
-				registry.iter().find(|(registered, _)| *registered == key).map(|(_, params)| {
-					SharedMemoryNode { key, params: params.clone() }
-				})
-			})
-			.collect();
+	let mut members: Vec<SharedMemoryNode> = info
+		.quorum_members
+		.iter()
+		.filter_map(|member| decode_member_key(&member.node_key))
+		.filter_map(|key| {
+			registry
+				.iter()
+				.find(|(registered, _)| *registered == key)
+				.map(|(_, params)| SharedMemoryNode { key, params: params.clone() })
+		})
+		.collect();
 	members.sort_by(|a, b| a.key.cmp(&b.key));
 	members.dedup_by(|a, b| a.key == b.key);
 	members
@@ -539,7 +540,9 @@ mod tests {
 	}
 
 	fn wide_registry(count: u8) -> Vec<(NodePubKey, StorageNodeParams)> {
-		(1u8..=count).map(|i| (key([i; 32]), params("node", StorageNodeMode::Cache))).collect()
+		(1u8..=count)
+			.map(|i| (key([i; 32]), params("node", StorageNodeMode::Cache)))
+			.collect()
 	}
 
 	#[test]
@@ -678,7 +681,10 @@ mod tests {
 			503,
 			br#"{"message":"Inspection sync is disabled on this node."}"#
 		));
-		assert!(!is_not_shared_memory_refusal(503, br#"{"message":"m","reason":"store-unreachable"}"#));
+		assert!(!is_not_shared_memory_refusal(
+			503,
+			br#"{"message":"m","reason":"store-unreachable"}"#
+		));
 		assert!(!is_not_shared_memory_refusal(500, b""));
 	}
 
