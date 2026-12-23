@@ -975,35 +975,6 @@ impl<'a> DdcClient<'a> {
 		)
 	}
 
-	/// GET /itm/quorum - Retrieve quorum information (protobuf)
-	pub fn get_quorum_info(
-		&self,
-		era: EhdEra,
-		signer: &ReadSigner,
-	) -> Result<proto::inspection::InspSyncQuorumInfo, http::Error> {
-		let url = format!("{}/itm/v1/quorum/{}", self.base_url, era);
-
-		let response = self.get(&url, Accept::Protobuf, &signer.headers(ReadRoute::Quorum, era))?;
-		let body = response.body().collect::<Vec<u8>>();
-
-		let (info, signer) =
-			decode_signed_proto_unbound::<proto::inspection::InspSyncQuorumInfo>(&url, &body)?;
-		let signed_by_member = info.quorum_members.iter().any(|member| {
-			crate::shared_memory::decode_member_key(&member.node_key)
-				.is_some_and(|key| crate::shared_memory::node_key_bytes(&key) == signer.as_slice())
-		});
-		if !signed_by_member {
-			log!(
-				error,
-				"❌ Quorum answer from {:?} is signed by 0x{}, which it does not name as a member",
-				url,
-				hex::encode(&signer)
-			);
-			return Err(http::Error::Unknown);
-		}
-		Ok(info)
-	}
-
 	/// Asks once, with no retry, who the sync members are. Retrying is the
 	/// caller's next tick, not this request's.
 	pub fn probe_shared_memory(&self, era: EhdEra, signer: &ReadSigner) -> SharedMemoryProbe {

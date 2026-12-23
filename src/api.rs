@@ -2184,24 +2184,6 @@ pub fn get_inspection_receipt<
 	})
 }
 
-pub fn get_quorum_info<
-	AccountId,
-	BlockNumber,
-	CM: ClusterManager<AccountId, BlockNumber>,
-	NM: NodeManager<AccountId>,
->(
-	cluster_id: &ClusterId,
-	signer: &ReadSigner,
-	era: EhdEra,
-) -> Result<proto::inspection::InspSyncQuorumInfo, ApiError> {
-	with_shared_memory::<AccountId, BlockNumber, CM, NM, _>(
-		cluster_id,
-		signer,
-		"get quorum info",
-		|client| client.get_quorum_info(era, signer),
-	)
-}
-
 #[cfg(test)]
 mod tests {
 	use ddc_primitives::{
@@ -2333,42 +2315,6 @@ mod tests {
 				node_key(key_b()),
 			);
 			assert!(fetched.is_err(), "{:?}", fetched.map(|r| r.response));
-		});
-	}
-
-	#[test]
-	fn a_forwarded_quorum_answer_signed_by_a_member_it_names_is_accepted() {
-		let members = InspSyncQuorumInfo {
-			quorum_members: vec![member(key_a()), member(key_b())],
-			..Default::default()
-		};
-		let requests = vec![
-			get(HOST_A, "/itm/v1/quorum/0", signed_by(SEED_B, &members)),
-			get(HOST_A, "/itm/v1/quorum/7", signed_by(SEED_B, &members)),
-		];
-		run_with(requests, || {
-			let quorum = get_quorum_info::<AccountId, BlockNumber, MockCluster, MockNodes>(
-				&ClusterId::zero(),
-				&signer(),
-				TEST_ERA,
-			);
-			assert_eq!(quorum, Ok(members.clone()));
-		});
-	}
-
-	#[test]
-	fn a_quorum_answer_signed_by_a_node_it_does_not_name_is_refused() {
-		let members =
-			InspSyncQuorumInfo { quorum_members: vec![member(key_b())], ..Default::default() };
-		let requests = vec![get(HOST_A, "/itm/v1/quorum/7", signed_by(SEED_A, &members))];
-		run_with(requests, || {
-			let client = DdcClient::new(
-				node_key(key_a()),
-				"http://node-a:8080",
-				Duration::from_millis(RESPONSE_TIMEOUT),
-				MAX_RETRIES_COUNT,
-			);
-			assert!(client.get_quorum_info(TEST_ERA, &signer()).is_err());
 		});
 	}
 
