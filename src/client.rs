@@ -46,7 +46,9 @@ pub const PATH_BODY_LIMIT: usize = 31_457_280;
 pub enum PhdFetchError {
 	Http(http::Error),
 	/// The body ran past `PHD_BODY_LIMIT`; reading stopped there.
-	TooLarge { bytes_read: usize },
+	TooLarge {
+		bytes_read: usize,
+	},
 }
 
 impl From<http::Error> for PhdFetchError {
@@ -158,10 +160,17 @@ pub fn classify_shared_memory_refusal(code: u16, body: &[u8]) -> SharedMemoryAns
 	match code {
 		HTTP_NOT_FOUND => SharedMemoryAnswerKind::NoRoute,
 		HTTP_SERVICE_UNAVAILABLE => {
-			match serde_json::from_slice::<SharedMemoryRefusalBody>(body).ok().and_then(|b| b.reason) {
+			match serde_json::from_slice::<SharedMemoryRefusalBody>(body)
+				.ok()
+				.and_then(|b| b.reason)
+			{
 				Some(r) if r == REFUSAL_NO_CLIENT => SharedMemoryAnswerKind::NoClient,
-				Some(r) if r == REFUSAL_STORE_UNREACHABLE => SharedMemoryAnswerKind::StoreUnreachable,
-				Some(r) if r == REFUSAL_MEMBERS_UNREACHABLE => SharedMemoryAnswerKind::MembersUnreachable,
+				Some(r) if r == REFUSAL_STORE_UNREACHABLE => {
+					SharedMemoryAnswerKind::StoreUnreachable
+				},
+				Some(r) if r == REFUSAL_MEMBERS_UNREACHABLE => {
+					SharedMemoryAnswerKind::MembersUnreachable
+				},
 				_ => SharedMemoryAnswerKind::Predates,
 			}
 		},
@@ -198,7 +207,9 @@ macro_rules! fetch_and_parse_path_proto {
 	($self:expr, $url:expr, $response_ty:ty) => {{
 		let body = match $crate::prefetch::take_prefetched(&$url) {
 			Some(body) => body,
-			None => $crate::client::read_path_body($self.get(&$url, Accept::Protobuf, &[])?.body())?,
+			None => {
+				$crate::client::read_path_body($self.get(&$url, Accept::Protobuf, &[])?.body())?
+			},
 		};
 		parse_proto!(&$self.node, $url, body, $response_ty)
 	}};
@@ -306,7 +317,12 @@ pub fn verify_phd_payload<'a>(
 /// that could not be read does, and the buffer never grows past the limit.
 pub(crate) fn read_path_body(body: impl Iterator<Item = u8>) -> Result<Vec<u8>, http::Error> {
 	read_body_capped(body, PATH_BODY_LIMIT, usize::MAX, |_| {}).map_err(|bytes_read| {
-		log!(warn, "⚠️  Response body is over the {} byte read limit ({} bytes read)", PATH_BODY_LIMIT, bytes_read);
+		log!(
+			warn,
+			"⚠️  Response body is over the {} byte read limit ({} bytes read)",
+			PATH_BODY_LIMIT,
+			bytes_read
+		);
 		http::Error::Unknown
 	})
 }
@@ -483,8 +499,7 @@ impl<'a> DdcClient<'a> {
 		era_id: TcaEra,
 		bucket_id: BucketId,
 	) -> Result<ApiResponse<proto::activity_tree::BucketAggregatesResponse>, http::Error> {
-		let mut url =
-			format!("{}/activity/v1/buckets/{}?tcaId={}", self.base_url, bucket_id, era_id);
+		let url = format!("{}/activity/v1/buckets/{}?tcaId={}", self.base_url, bucket_id, era_id);
 
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity_tree::BucketAggregatesResponse)?;
@@ -499,7 +514,7 @@ impl<'a> DdcClient<'a> {
 		era_id: TcaEra,
 		node_key: NodePubKey,
 	) -> Result<ApiResponse<proto::activity_tree::NodeAggregatesResponse>, http::Error> {
-		let mut url = format!(
+		let url = format!(
 			"{}/activity/v1/nodes/{}?tcaId={}",
 			self.base_url,
 			<NodePubKey as Into<String>>::into(node_key),
@@ -519,7 +534,7 @@ impl<'a> DdcClient<'a> {
 		cursor: Option<&[u8]>,
 		limit: Option<u32>,
 	) -> Result<ApiResponse<proto::activity::GetTcasResponse>, http::Error> {
-		let mut url = build_list_url(&self.base_url, "/activity/v1/tcas", cursor, limit);
+		let url = build_list_url(self.base_url, "/activity/v1/tcas", cursor, limit);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GetTcasResponse)?;
 		Ok(ApiResponse { response, signed_by })
@@ -530,7 +545,7 @@ impl<'a> DdcClient<'a> {
 		cursor: Option<&[u8]>,
 		limit: Option<u32>,
 	) -> Result<ApiResponse<proto::activity::GetErasResponse>, http::Error> {
-		let mut url = build_list_url(&self.base_url, "/activity/v1/eras", cursor, limit);
+		let url = build_list_url(self.base_url, "/activity/v1/eras", cursor, limit);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GetErasResponse)?;
 		Ok(ApiResponse { response, signed_by })
@@ -545,8 +560,8 @@ impl<'a> DdcClient<'a> {
 		statuses: &[proto::era::EraStatus],
 		newest_first: bool,
 	) -> Result<ApiResponse<proto::activity::GetErasResponse>, http::Error> {
-		let mut url =
-			build_era_filter_url(&self.base_url, ERAS_PATH, cursor, limit, statuses, newest_first);
+		let url =
+			build_era_filter_url(self.base_url, ERAS_PATH, cursor, limit, statuses, newest_first);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GetErasResponse)?;
 		Ok(ApiResponse { response, signed_by })
@@ -557,7 +572,7 @@ impl<'a> DdcClient<'a> {
 		cursor: Option<&[u8]>,
 		limit: Option<u32>,
 	) -> Result<ApiResponse<proto::activity::GetErasResponse>, http::Error> {
-		let mut url = build_list_url(&self.base_url, "/activity/v1/inspected-eras", cursor, limit);
+		let url = build_list_url(self.base_url, "/activity/v1/inspected-eras", cursor, limit);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GetErasResponse)?;
 		Ok(ApiResponse { response, signed_by })
@@ -568,18 +583,20 @@ impl<'a> DdcClient<'a> {
 		cursor: Option<&[u8]>,
 		limit: Option<u32>,
 	) -> Result<ApiResponse<proto::activity::GetErasResponse>, http::Error> {
-		let mut url = build_list_url(&self.base_url, "/activity/v1/processed-eras", cursor, limit);
+		let url = build_list_url(self.base_url, "/activity/v1/processed-eras", cursor, limit);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GetErasResponse)?;
 		Ok(ApiResponse { response, signed_by })
 	}
 
 	pub fn get_tca(&self, tca_id: TcaEra) -> Result<ApiResponse<proto::era::Tca>, http::Error> {
-		let mut url = format!("{}/activity/v1/tcas/{}", self.base_url, tca_id);
+		let url = format!("{}/activity/v1/tcas/{}", self.base_url, tca_id);
 		let (response, signed_by) = fetch_and_parse_proto!(self, url, proto::era::Tca)?;
 		Ok(ApiResponse { response, signed_by })
 	}
 
+	// Every argument is a separate request parameter of the endpoint.
+	#[allow(clippy::too_many_arguments)]
 	pub fn fetch_records_range(
 		&self,
 		tca_id: TcaEra,
@@ -615,7 +632,7 @@ impl<'a> DdcClient<'a> {
 		tree_node_id: u32,
 		tree_levels_count: u32,
 	) -> Result<ApiResponse<proto::activity_tree::EhdTreeTraversalResponse>, http::Error> {
-		let mut url = format!(
+		let url = format!(
 			"{}/activity/v1/ehds/traverse/{}?merkleTreeNodeId={}&levels={}",
 			self.base_url, era, tree_node_id, tree_levels_count
 		);
@@ -675,8 +692,12 @@ impl<'a> DdcClient<'a> {
 		tree_levels_count: u32,
 	) -> Result<ApiResponse<proto::activity_tree::PhdTreeTraversalResponse>, PhdFetchError> {
 		let mut body = Vec::new();
-		let url =
-			self.fetch_partial_historical_document_body(era, tree_node_id, tree_levels_count, &mut body)?;
+		let url = self.fetch_partial_historical_document_body(
+			era,
+			tree_node_id,
+			tree_levels_count,
+			&mut body,
+		)?;
 		Ok(parse_phd_traversal(&self.node, &url, &body)?)
 	}
 
@@ -737,8 +758,13 @@ impl<'a> DdcClient<'a> {
 		merkle_tree_node_id: u64,
 		levels: u16,
 	) -> Result<ApiResponse<proto::activity::ActivityTreeTraversalResponse>, http::Error> {
-		let url =
-			node_aggregate_traversal_url(self.base_url, tca_id, node_key, merkle_tree_node_id, levels);
+		let url = node_aggregate_traversal_url(
+			self.base_url,
+			tca_id,
+			node_key,
+			merkle_tree_node_id,
+			levels,
+		);
 
 		let (response, signed_by) =
 			fetch_and_parse_path_proto!(self, url, proto::activity::ActivityTreeTraversalResponse)?;
@@ -902,7 +928,9 @@ impl<'a> DdcClient<'a> {
 		let deadline = timestamp().add(self.timeout);
 		let headers = signer.headers(ReadRoute::State, era);
 		let request = with_headers(
-			http::Request::get(&url).deadline(deadline).add_header("Accept", "application/protobuf"),
+			http::Request::get(&url)
+				.deadline(deadline)
+				.add_header("Accept", "application/protobuf"),
 			&headers,
 		);
 		let response = match request.send().map(|pending| pending.try_wait(deadline)) {
@@ -938,7 +966,8 @@ impl<'a> DdcClient<'a> {
 	) -> Result<(proto::inspection::InspectionReceipt, Vec<u8>), http::Error> {
 		let url = self.insp_mem_url(&format!("/itm/v1/receipt/{}", era));
 
-		let response = self.get(&url, Accept::Protobuf, &signer.headers(ReadRoute::Receipt, era))?;
+		let response =
+			self.get(&url, Accept::Protobuf, &signer.headers(ReadRoute::Receipt, era))?;
 		let body = response.body().collect::<Vec<u8>>();
 
 		decode_signed_proto_with_payload::<proto::inspection::InspectionReceipt>(
@@ -982,7 +1011,9 @@ impl<'a> DdcClient<'a> {
 		let deadline = timestamp().add(self.timeout);
 		let headers = signer.headers(ReadRoute::Quorum, era);
 		let request = with_headers(
-			http::Request::get(&url).deadline(deadline).add_header("Accept", "application/protobuf"),
+			http::Request::get(&url)
+				.deadline(deadline)
+				.add_header("Accept", "application/protobuf"),
 			&headers,
 		);
 		let mut response = match request.send().map(|pending| pending.try_wait(deadline)) {
@@ -994,8 +1025,10 @@ impl<'a> DdcClient<'a> {
 		};
 
 		let code = response.code;
-		let declared_deadline_ms =
-			response.headers().find(SHARED_MEMORY_DEADLINE_HEADER).and_then(|v| v.parse::<u64>().ok());
+		let declared_deadline_ms = response
+			.headers()
+			.find(SHARED_MEMORY_DEADLINE_HEADER)
+			.and_then(|v| v.parse::<u64>().ok());
 		let body = response.body().collect::<Vec<u8>>();
 		if code != HTTP_OK {
 			return SharedMemoryProbe::Refused(classify_shared_memory_refusal(code, &body));
@@ -1009,7 +1042,7 @@ impl<'a> DdcClient<'a> {
 	pub fn get_grouping_collectors(
 		&self,
 	) -> Result<ApiResponse<proto::activity::GroupingCollectorsResponse>, http::Error> {
-		let mut url = format!("{}/activity/v1/grouping-collectors", self.base_url);
+		let url = format!("{}/activity/v1/grouping-collectors", self.base_url);
 		let (response, signed_by) =
 			fetch_and_parse_proto!(self, url, proto::activity::GroupingCollectorsResponse)?;
 		Ok(ApiResponse { response, signed_by })
@@ -1339,8 +1372,10 @@ fn build_era_filter_url(
 	newest_first: bool,
 ) -> String {
 	let mut url = build_list_url(base, path, cursor, limit);
-	let mut params: Vec<String> =
-		statuses.iter().map(|status| format!("status={}", status.as_str_name())).collect();
+	let mut params: Vec<String> = statuses
+		.iter()
+		.map(|status| format!("status={}", status.as_str_name()))
+		.collect();
 	if newest_first {
 		params.push(format!("order={}", ERA_ORDER_NEWEST_FIRST));
 	}
@@ -1412,7 +1447,8 @@ mod tests {
 
 	#[test]
 	fn the_last_payload_is_the_one_verified() {
-		assert!(verify_phd_payload(&node(), "test", &envelope(b"first", &[b"first", b"second"])).is_err());
+		assert!(verify_phd_payload(&node(), "test", &envelope(b"first", &[b"first", b"second"]))
+			.is_err());
 		let body = envelope(b"second", &[b"first", b"second"]);
 		assert_eq!(verify_phd_payload(&node(), "test", &body).unwrap().bytes(), b"second");
 	}
@@ -1438,7 +1474,7 @@ mod tests {
 	fn a_body_one_byte_over_the_limit_is_refused() {
 		let mut warnings = 0;
 		let read = read_body_capped(
-			core::iter::repeat(7u8).take(PHD_BODY_LIMIT + 1),
+			std::iter::repeat_n(7u8, PHD_BODY_LIMIT + 1),
 			PHD_BODY_LIMIT,
 			PHD_BODY_WARN,
 			|_| warnings += 1,
@@ -1450,7 +1486,7 @@ mod tests {
 	#[test]
 	fn a_body_at_the_limit_is_read_without_allocating_past_the_cap() {
 		let body = read_body_capped(
-			core::iter::repeat(7u8).take(PHD_BODY_LIMIT),
+			std::iter::repeat_n(7u8, PHD_BODY_LIMIT),
 			PHD_BODY_LIMIT,
 			PHD_BODY_WARN,
 			|_| {},
@@ -1464,7 +1500,7 @@ mod tests {
 	fn a_body_between_the_warning_and_the_limit_is_read_with_one_warning() {
 		let mut warned_at = Vec::new();
 		let body = read_body_capped(
-			core::iter::repeat(7u8).take(PHD_BODY_WARN + 1_000),
+			std::iter::repeat_n(7u8, PHD_BODY_WARN + 1_000),
 			PHD_BODY_LIMIT,
 			PHD_BODY_WARN,
 			|bytes| warned_at.push(bytes),
@@ -1477,9 +1513,12 @@ mod tests {
 	#[test]
 	fn a_body_at_the_warning_size_reads_without_a_warning() {
 		let mut warnings = 0;
-		read_body_capped(core::iter::repeat(7u8).take(PHD_BODY_WARN), PHD_BODY_LIMIT, PHD_BODY_WARN, |_| {
-			warnings += 1
-		})
+		read_body_capped(
+			std::iter::repeat_n(7u8, PHD_BODY_WARN),
+			PHD_BODY_LIMIT,
+			PHD_BODY_WARN,
+			|_| warnings += 1,
+		)
 		.unwrap();
 		assert_eq!(warnings, 0);
 	}

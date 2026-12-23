@@ -118,7 +118,10 @@ impl Verify for proto::signature::SignedResponse {
 
 /// Whether `signature` is its signer's ed25519 signature of `payload`, as a
 /// `SignedResponse` is checked.
-pub(crate) fn verify_signed_payload(signature: &proto::signature::Signature, payload: &[u8]) -> bool {
+pub(crate) fn verify_signed_payload(
+	signature: &proto::signature::Signature,
+	payload: &[u8],
+) -> bool {
 	let sig = match SignatureEd25519::try_from(signature.value.as_slice()) {
 		Ok(s) => s,
 		Err(e) => {
@@ -135,8 +138,7 @@ pub(crate) fn verify_signed_payload(signature: &proto::signature::Signature, pay
 		},
 	};
 
-	let is_verified = ed25519_verify(&sig, payload, &pub_key);
-	is_verified
+	ed25519_verify(&sig, payload, &pub_key)
 }
 
 trait Signed {
@@ -246,8 +248,9 @@ impl SealedDocumentRejection {
 		match self {
 			Self::NoBuilderSignature => "no builder signature",
 			Self::SignedByAnotherNode => "signed by another node than the one asked",
-			Self::SignatureDoesNotVerify =>
-				"builder signature does not verify for this kind, cluster, era and document",
+			Self::SignatureDoesNotVerify => {
+				"builder signature does not verify for this kind, cluster, era and document"
+			},
 			Self::DocumentDoesNotDecode => "document does not decode",
 			Self::AnotherEraOrCluster => "document names another era or cluster",
 			Self::NoTotals => "document has no totals",
@@ -481,7 +484,12 @@ mod tests {
 		let g_collector = NodePubKey::StoragePubKey(polkadot_sdk::sp_runtime::AccountId32::from(
 			g_collector_pair(G_COLLECTOR_SEED).public().0,
 		));
-		open_sealed_ehd(envelope, &g_collector, &ClusterId::from(SEALED_EHD_CLUSTER), SEALED_EHD_ERA)
+		open_sealed_ehd(
+			envelope,
+			&g_collector,
+			&ClusterId::from(SEALED_EHD_CLUSTER),
+			SEALED_EHD_ERA,
+		)
 	}
 
 	#[test]
@@ -489,8 +497,9 @@ mod tests {
 		let document = ehd_document(SEALED_EHD_ERA, Some(ehd_totals()));
 		let mut received = sealed(document.clone()).encode_to_vec();
 		received.extend_from_slice(&UNKNOWN_DOCUMENT_FIELD);
-		let reencoded =
-			proto::activity_tree::SealedEhd::decode(received.as_slice()).unwrap().encode_to_vec();
+		let reencoded = proto::activity_tree::SealedEhd::decode(received.as_slice())
+			.unwrap()
+			.encode_to_vec();
 		assert_ne!(reencoded, received);
 
 		let (ehd_cid, ehd) = open(&received).unwrap();
@@ -514,7 +523,10 @@ mod tests {
 			document: ehd_document(SEALED_EHD_ERA, Some(ehd_totals())),
 			builder_signature: None,
 		};
-		assert_eq!(open(&unsigned.encode_to_vec()), Err(SealedDocumentRejection::NoBuilderSignature));
+		assert_eq!(
+			open(&unsigned.encode_to_vec()),
+			Err(SealedDocumentRejection::NoBuilderSignature)
+		);
 	}
 
 	#[test]
@@ -533,7 +545,10 @@ mod tests {
 		let mut changed = signed.clone();
 		changed.extend_from_slice(&UNKNOWN_DOCUMENT_FIELD);
 		assert_eq!(
-			open(&sealed_by(G_COLLECTOR_SEED, changed, &seal_message(SEALED_EHD_ERA, &signed)).encode_to_vec()),
+			open(
+				&sealed_by(G_COLLECTOR_SEED, changed, &seal_message(SEALED_EHD_ERA, &signed))
+					.encode_to_vec()
+			),
 			Err(SealedDocumentRejection::SignatureDoesNotVerify)
 		);
 	}
@@ -551,8 +566,12 @@ mod tests {
 	#[test]
 	fn a_seal_under_the_phd_tag_is_refused() {
 		let document = ehd_document(SEALED_EHD_ERA, Some(ehd_totals()));
-		let message =
-			seal_signing_message(PHD_SEAL_TAG, &SEALED_EHD_CLUSTER, SEALED_EHD_ERA, &raw_piece_cid(&document));
+		let message = seal_signing_message(
+			PHD_SEAL_TAG,
+			&SEALED_EHD_CLUSTER,
+			SEALED_EHD_ERA,
+			&raw_piece_cid(&document),
+		);
 		assert_eq!(
 			open(&sealed_by(G_COLLECTOR_SEED, document, &message).encode_to_vec()),
 			Err(SealedDocumentRejection::SignatureDoesNotVerify)

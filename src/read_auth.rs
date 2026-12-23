@@ -88,7 +88,12 @@ impl ReadSigner {
 				(READ_SIGNATURE_HEADER, hex::encode(signature.0)),
 			]),
 			None => {
-				log!(error, "❌ Failed to sign a read of {:?} for era {:?}; reading unsigned", route, era);
+				log!(
+					error,
+					"❌ Failed to sign a read of {:?} for era {:?}; reading unsigned",
+					route,
+					era
+				);
 				Vec::new()
 			},
 		}
@@ -130,19 +135,32 @@ mod tests {
 	}
 
 	fn signer(key: [u8; 32]) -> ReadSigner {
-		ReadSigner { cluster_id: ClusterId::repeat_byte(0x0c), key_type: READ_KEY_TYPE, key, block: TEST_BLOCK }
+		ReadSigner {
+			cluster_id: ClusterId::repeat_byte(0x0c),
+			key_type: READ_KEY_TYPE,
+			key,
+			block: TEST_BLOCK,
+		}
 	}
 
 	fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
 		headers.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
 	}
 
-	fn assert_signed_for(headers: &[(String, String)], signer: &ReadSigner, route: ReadRoute, era: EhdEra) {
+	fn assert_signed_for(
+		headers: &[(String, String)],
+		signer: &ReadSigner,
+		route: ReadRoute,
+		era: EhdEra,
+	) {
 		assert_eq!(header(headers, READ_KEY_HEADER), Some(hex::encode(signer.key).as_str()));
 		assert_eq!(header(headers, READ_BLOCK_HEADER), Some(TEST_BLOCK.to_string().as_str()));
-		let signature: [u8; 64] =
-			hex::decode(header(headers, READ_SIGNATURE_HEADER).unwrap()).unwrap().try_into().unwrap();
-		let payload = canonical_read_bytes(&signer.cluster_id, route, era, &signer.key, signer.block);
+		let signature: [u8; 64] = hex::decode(header(headers, READ_SIGNATURE_HEADER).unwrap())
+			.unwrap()
+			.try_into()
+			.unwrap();
+		let payload =
+			canonical_read_bytes(&signer.cluster_id, route, era, &signer.key, signer.block);
 		assert!(polkadot_sdk::sp_io::crypto::sr25519_verify(
 			&sr25519::Signature::from_raw(signature),
 			&payload,
@@ -155,7 +173,8 @@ mod tests {
 		let cluster = ClusterId::repeat_byte(0xab);
 		let key = [0xcd; 32];
 
-		let bytes = canonical_read_bytes(&cluster, ReadRoute::Receipt, 0x01020304, &key, 0x0a0b0c0d);
+		let bytes =
+			canonical_read_bytes(&cluster, ReadRoute::Receipt, 0x01020304, &key, 0x0a0b0c0d);
 
 		let mut expected = b"DDC_READ_V1\x00".to_vec();
 		expected.extend_from_slice(cluster.as_bytes());
@@ -205,17 +224,42 @@ mod tests {
 		ext.execute_with(|| {
 			let signer = signer(key);
 			let client = DdcClient::new(test_node_key(), BASE_URL, Duration::from_millis(1_000), 1);
-			let reads: [(&str, ReadRoute, Box<dyn Fn()>); 6] = [
-				("/itm/v1/table/7", ReadRoute::Table, Box::new(|| drop(client.get_assignments_table(TEST_ERA, &signer)))),
-				("/itm/v1/state/7", ReadRoute::State, Box::new(|| drop(client.get_inspection_state(TEST_ERA, &signer)))),
-				("/itm/v1/receipt/7", ReadRoute::Receipt, Box::new(|| drop(client.get_inspection_receipt(TEST_ERA, &signer)))),
-				("/itm/v1/quorum/7", ReadRoute::Quorum, Box::new(|| drop(client.get_quorum_info(TEST_ERA, &signer)))),
-				("/itm/v1/state/7", ReadRoute::State, Box::new(|| drop(client.read_back_inspection_state(TEST_ERA, &signer)))),
-				("/itm/v1/quorum/7", ReadRoute::Quorum, Box::new(|| drop(client.probe_shared_memory(TEST_ERA, &signer)))),
+			type Read<'a> = (&'a str, ReadRoute, Box<dyn Fn() + 'a>);
+			let reads: [Read<'_>; 6] = [
+				(
+					"/itm/v1/table/7",
+					ReadRoute::Table,
+					Box::new(|| drop(client.get_assignments_table(TEST_ERA, &signer))),
+				),
+				(
+					"/itm/v1/state/7",
+					ReadRoute::State,
+					Box::new(|| drop(client.get_inspection_state(TEST_ERA, &signer))),
+				),
+				(
+					"/itm/v1/receipt/7",
+					ReadRoute::Receipt,
+					Box::new(|| drop(client.get_inspection_receipt(TEST_ERA, &signer))),
+				),
+				(
+					"/itm/v1/quorum/7",
+					ReadRoute::Quorum,
+					Box::new(|| drop(client.get_quorum_info(TEST_ERA, &signer))),
+				),
+				(
+					"/itm/v1/state/7",
+					ReadRoute::State,
+					Box::new(|| drop(client.read_back_inspection_state(TEST_ERA, &signer))),
+				),
+				(
+					"/itm/v1/quorum/7",
+					ReadRoute::Quorum,
+					Box::new(|| drop(client.probe_shared_memory(TEST_ERA, &signer))),
+				),
 			];
 			for (path, route, read) in reads {
 				state.write().requests.clear();
-				let _ = catch_unwind(AssertUnwindSafe(|| read()));
+				let _ = catch_unwind(AssertUnwindSafe(read));
 
 				let state = state.read();
 				let sent = state.requests.values().collect::<Vec<_>>();

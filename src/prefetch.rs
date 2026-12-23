@@ -159,7 +159,8 @@ pub fn prefetch_round(
 	let mut outcomes = Vec::with_capacity(to_send.len());
 	for batch in to_send.chunks(MAX_IN_FLIGHT) {
 		let deadline = timestamp().add(timeout);
-		let mut sent: Vec<(PrefetchRequest, http::PendingRequest)> = Vec::with_capacity(batch.len());
+		let mut sent: Vec<(PrefetchRequest, http::PendingRequest)> =
+			Vec::with_capacity(batch.len());
 		for request in batch {
 			cache.stats.requested += 1;
 			let pending = http::Request::get(&request.url)
@@ -168,7 +169,9 @@ pub fn prefetch_round(
 				.send();
 			match pending {
 				Ok(pending) => sent.push((request.clone(), pending)),
-				Err(_) => outcomes.push(record_failure(cache, request.clone(), PrefetchFailure::Send)),
+				Err(_) => {
+					outcomes.push(record_failure(cache, request.clone(), PrefetchFailure::Send))
+				},
 			}
 		}
 
@@ -257,7 +260,9 @@ mod tests {
 	/// An honest round: 32 bodies between 1 KB and 85 KB, the largest path
 	/// fetch the testnet sample saw.
 	fn round() -> Vec<(String, Vec<u8>)> {
-		(0..ROUND).map(|i| (url(i), vec![i as u8; 1_000 + (i * 2_711) % 84_000])).collect()
+		(0..ROUND)
+			.map(|i| (url(i), vec![i as u8; 1_000 + (i * 2_711) % 84_000]))
+			.collect()
 	}
 
 	fn expected(url: &str, body: &[u8]) -> PendingRequest {
@@ -286,7 +291,10 @@ mod tests {
 	}
 
 	fn planned(url: &str) -> PrefetchRequest {
-		PrefetchRequest { url: url.into(), node_key: NodePubKey::StoragePubKey(AccountId32::from([1; 32])) }
+		PrefetchRequest {
+			url: url.into(),
+			node_key: NodePubKey::StoragePubKey(AccountId32::from([1; 32])),
+		}
 	}
 
 	/// What a cache of `budget` keeps from the round, and what each of the
@@ -295,9 +303,16 @@ mod tests {
 		let round = round();
 		with_responses(&round, || {
 			let mut cache = PrefetchCache::with_budget(budget);
-			prefetch_round(&mut cache, round.iter().map(|(u, _)| planned(u)).collect(), Duration::from_millis(5_000));
-			let cached: Vec<String> = round.iter().map(|(u, _)| u.clone()).filter(|u| cache.contains(u)).collect();
-			let taken = serve_prefetched(&mut cache, || round.iter().map(|(u, _)| take_prefetched(u)).collect());
+			prefetch_round(
+				&mut cache,
+				round.iter().map(|(u, _)| planned(u)).collect(),
+				Duration::from_millis(5_000),
+			);
+			let cached: Vec<String> =
+				round.iter().map(|(u, _)| u.clone()).filter(|u| cache.contains(u)).collect();
+			let taken = serve_prefetched(&mut cache, || {
+				round.iter().map(|(u, _)| take_prefetched(u)).collect()
+			});
 			(cached, cache.stats(), taken)
 		})
 	}
@@ -313,7 +328,10 @@ mod tests {
 	#[test]
 	fn a_round_one_byte_over_the_budget_leaves_only_its_last_body_to_be_fetched_directly() {
 		let round = round();
-		let total: usize = round.iter().map(|(_, body)| read_path_body(body.iter().copied()).unwrap().capacity()).sum();
+		let total: usize = round
+			.iter()
+			.map(|(_, body)| read_path_body(body.iter().copied()).unwrap().capacity())
+			.sum();
 		let (cached, stats, taken) = run_round(total - 1);
 		let (last, last_body) = round.last().unwrap();
 		let expected: Vec<String> = round[..ROUND - 1].iter().map(|(u, _)| u.clone()).collect();
@@ -321,7 +339,12 @@ mod tests {
 		assert_eq!(stats.over_budget, 1);
 		assert_eq!(taken.last(), Some(&None));
 		let direct = with_responses(&[(last.clone(), last_body.clone())], || {
-			let response = http::Request::get(last).add_header("Accept", "application/protobuf").send().unwrap().wait().unwrap();
+			let response = http::Request::get(last)
+				.add_header("Accept", "application/protobuf")
+				.send()
+				.unwrap()
+				.wait()
+				.unwrap();
 			read_path_body(response.body()).unwrap()
 		});
 		assert_eq!(&direct, last_body);
@@ -329,9 +352,9 @@ mod tests {
 
 	#[test]
 	fn a_body_one_byte_over_the_path_limit_fails_as_a_failed_read() {
-		let read = read_path_body(core::iter::repeat(7u8).take(PATH_BODY_LIMIT + 1));
+		let read = read_path_body(std::iter::repeat_n(7u8, PATH_BODY_LIMIT + 1));
 		assert_eq!(read, Err(http::Error::Unknown));
-		let body = read_path_body(core::iter::repeat(7u8).take(PATH_BODY_LIMIT)).unwrap();
+		let body = read_path_body(std::iter::repeat_n(7u8, PATH_BODY_LIMIT)).unwrap();
 		assert_eq!(body.len(), PATH_BODY_LIMIT);
 		assert!(body.capacity() <= ALLOCATION_CAP);
 	}
