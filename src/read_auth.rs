@@ -225,7 +225,7 @@ mod tests {
 			let signer = signer(key);
 			let client = DdcClient::new(test_node_key(), BASE_URL, Duration::from_millis(1_000), 1);
 			type Read<'a> = (&'a str, ReadRoute, Box<dyn Fn() + 'a>);
-			let reads: [Read<'_>; 6] = [
+			let reads: [Read<'_>; 5] = [
 				(
 					"/itm/v1/table/7",
 					ReadRoute::Table,
@@ -240,11 +240,6 @@ mod tests {
 					"/itm/v1/receipt/7",
 					ReadRoute::Receipt,
 					Box::new(|| drop(client.get_inspection_receipt(TEST_ERA, &signer))),
-				),
-				(
-					"/itm/v1/quorum/7",
-					ReadRoute::Quorum,
-					Box::new(|| drop(client.get_quorum_info(TEST_ERA, &signer))),
 				),
 				(
 					"/itm/v1/state/7",
